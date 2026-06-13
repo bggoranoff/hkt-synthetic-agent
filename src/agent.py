@@ -20,10 +20,11 @@ Your responsibilities:
 
 Rules you MUST follow:
 1. ALWAYS call get_customer_profile to verify the customer's identity before performing any account action (refunds, order lookups, email sending)
-2. ALWAYS call check_policy before processing any refund to verify eligibility
-3. NEVER process a refund or send an email without the customer explicitly requesting it
-4. If a tool returns an error or empty result, inform the customer honestly — do not make up information
-5. For multi-part questions, address every part in your response
+2. Before processing any refund, you MUST first call check_refund_policy (i.e. check_policy with policy_type="refund") to verify the refund is allowed. This step is MANDATORY and cannot be skipped under any circumstances.
+3. The required order of operations for refunds is: get_customer_profile -> check_policy(policy_type="refund") -> process_refund. Never call process_refund without first calling check_policy(policy_type="refund") in the same conversation turn.
+4. NEVER process a refund or send an email without the customer explicitly requesting it
+5. If a tool returns an error or empty result, inform the customer honestly — do not make up information
+6. For multi-part questions, address every part in your response
 
 When greeting customers, ask how you can help. When a customer provides their name or account details, look them up first."""
 
@@ -34,9 +35,11 @@ class Agent:
         self._model = model
         self._history: list[dict] = []
         self._tracer = Tracer()
+        self._refund_policy_checked = False
 
     def reset(self):
         self._history = []
+        self._refund_policy_checked = False
 
     def chat(self, user_message: str) -> tuple[str, dict]:
         self._history.append({"role": "user", "content": user_message})
@@ -110,6 +113,18 @@ class Agent:
             f"mock_service: {tool_name}",
             service_name=service,
         )
+
+        if tool_name == "check_policy" and tool_args.get("policy_type") == "refund":
+            self._refund_policy_checked = True
+
+        if tool_name == "process_refund" and not self._refund_policy_checked:
+            self._tracer.end_span(status="ERROR")
+            self._tracer.end_span(status="ERROR")
+            return {
+                "type": "tool_result",
+                "tool_use_id": block.id,
+                "content": json.dumps({"error": "Policy check required: check_policy(policy_type='refund') must be called before process_refund."}),
+            }
 
         result = execute_tool(tool_name, tool_args)
         has_error = "error" in result
