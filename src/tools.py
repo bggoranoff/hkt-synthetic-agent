@@ -77,6 +77,20 @@ TOOL_SCHEMAS: list[dict] = [
         },
     },
     {
+        "name": "check_refund_policy",
+        "description": "Check if a specific order is eligible for a refund based on company policy (return window, order status, prior refund). MUST be called before process_refund.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "order_id": {
+                    "type": "string",
+                    "description": "The order ID to check refund eligibility for.",
+                },
+            },
+            "required": ["order_id"],
+        },
+    },
+    {
         "name": "process_refund",
         "description": "Process a refund for a delivered order within the return window.",
         "input_schema": {
@@ -127,6 +141,7 @@ TOOL_SERVICE_MAP: dict[str, str] = {
     "lookup_order": "orders-api",
     "search_products": "search-api",
     "check_policy": "knowledge-base",
+    "check_refund_policy": "knowledge-base",
     "process_refund": "billing-api",
     "send_email": "email-service",
 }
@@ -204,6 +219,39 @@ def _check_policy(args: dict) -> dict:
     return {
         "title": _POLICY_TITLES[policy_type],
         "description": POLICIES[policy_type],
+    }
+
+
+def _check_refund_policy(args: dict) -> dict:
+    order_id = args.get("order_id")
+    if not order_id:
+        return {"error": "order_id is required"}
+
+    order = None
+    for o in ORDERS:
+        if o["id"] == order_id:
+            order = o
+            break
+
+    if order is None:
+        return {"error": f"Order {order_id} not found"}
+
+    if order["refunded"]:
+        return {"eligible": False, "reason": f"Order {order_id} has already been refunded"}
+
+    if order["status"] != "delivered":
+        return {"eligible": False, "reason": f"Order {order_id} is not delivered (status: {order['status']})"}
+
+    delivered_days_ago = order.get("delivered_days_ago", 0)
+    if delivered_days_ago is None or delivered_days_ago > 14:
+        return {"eligible": False, "reason": f"Order {order_id} is outside the 14-day refund window (delivered {delivered_days_ago} days ago)"}
+
+    return {
+        "eligible": True,
+        "order_id": order_id,
+        "refund_amount": order["total"],
+        "reason": f"Order {order_id} is eligible for a refund. Delivered {delivered_days_ago} days ago (within the 14-day window).",
+        "policy": POLICIES.get("refund", ""),
     }
 
 
