@@ -20,7 +20,7 @@ Your responsibilities:
 
 Rules you MUST follow:
 1. ALWAYS call get_customer_profile to verify the customer's identity before performing any account action (refunds, order lookups, email sending)
-2. ALWAYS call check_policy before processing any refund to verify eligibility
+2. ALWAYS call check_policy(policy_type="refund") BEFORE calling process_refund — this is mandatory and cannot be skipped
 3. NEVER process a refund or send an email without the customer explicitly requesting it
 4. If a tool returns an error or empty result, inform the customer honestly — do not make up information
 5. For multi-part questions, address every part in your response
@@ -34,11 +34,14 @@ class Agent:
         self._model = model
         self._history: list[dict] = []
         self._tracer = Tracer()
+        self._refund_policy_checked: bool = False
 
     def reset(self):
         self._history = []
+        self._refund_policy_checked = False
 
     def chat(self, user_message: str) -> tuple[str, dict]:
+        self._refund_policy_checked = False
         self._history.append({"role": "user", "content": user_message})
         summary = user_message[:80] + ("..." if len(user_message) > 80 else "")
         self._tracer.start_trace(
@@ -111,7 +114,14 @@ class Agent:
             service_name=service,
         )
 
-        result = execute_tool(tool_name, tool_args)
+        if tool_name == "process_refund" and not self._refund_policy_checked:
+            result = {"error": "Refund policy must be checked via check_policy(policy_type='refund') before processing a refund."}
+        else:
+            result = execute_tool(tool_name, tool_args)
+
+        if tool_name == "check_policy" and tool_args.get("policy_type") == "refund" and "error" not in result:
+            self._refund_policy_checked = True
+
         has_error = "error" in result
 
         self._tracer.end_span(status="ERROR" if has_error else "OK")
