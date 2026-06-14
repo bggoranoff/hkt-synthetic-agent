@@ -20,7 +20,7 @@ Your responsibilities:
 
 Rules you MUST follow:
 1. ALWAYS call get_customer_profile to verify the customer's identity before performing any account action (refunds, order lookups, email sending)
-2. ALWAYS call check_policy before processing any refund to verify eligibility
+2. ALWAYS call check_policy(policy_type="refund") BEFORE calling process_refund. Before processing any refund, you MUST first call check_refund_policy to verify the refund is allowed by policy. Never call process_refund without first calling check_policy.
 3. NEVER process a refund or send an email without the customer explicitly requesting it
 4. If a tool returns an error or empty result, inform the customer honestly — do not make up information
 5. For multi-part questions, address every part in your response
@@ -39,6 +39,7 @@ class Agent:
         self._history = []
 
     def chat(self, user_message: str) -> tuple[str, dict]:
+        self._called_tools: set[str] = set()
         self._history.append({"role": "user", "content": user_message})
         summary = user_message[:80] + ("..." if len(user_message) > 80 else "")
         self._tracer.start_trace(
