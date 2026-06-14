@@ -102,6 +102,21 @@ class Agent:
         args_summary = json.dumps(tool_args, separators=(",", ":"))
         service = TOOL_SERVICE_MAP.get(tool_name, "tool-executor")
 
+        if tool_name == "process_refund":
+            policy_checked = any(
+                b.get("name") == "check_policy"
+                for msg in self._history
+                if msg["role"] == "assistant" and isinstance(msg["content"], list)
+                for b in msg["content"]
+                if isinstance(b, dict) and b.get("type") == "tool_use"
+            )
+            if not policy_checked:
+                return {
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": json.dumps({"error": "Policy check required: call check_policy(policy_type='refund') before processing a refund."}),
+                }
+
         self._tracer.start_span(
             f"tool_call: {tool_name}({args_summary})",
             service_name="tool-executor",
