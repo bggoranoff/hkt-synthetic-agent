@@ -22,7 +22,7 @@ Rules you MUST follow:
 1. ALWAYS call get_customer_profile to verify the customer's identity before performing any account action (refunds, order lookups, email sending)
 2. ALWAYS call check_policy before processing any refund to verify eligibility
 3. NEVER process a refund or send an email without the customer explicitly requesting it
-4. If a tool returns an error or empty result, inform the customer honestly — do not make up information
+4. If a tool returns an error or data is not found, inform the customer honestly. Do not make up or assume any information that was not returned by the tools.
 5. For multi-part questions, address every part in your response
 
 When greeting customers, ask how you can help. When a customer provides their name or account details, look them up first."""
@@ -111,11 +111,16 @@ class Agent:
             service_name=service,
         )
 
-        result = execute_tool(tool_name, tool_args)
-        has_error = "error" in result
+        try:
+            result = execute_tool(tool_name, tool_args)
+            has_error = "error" in result
+        except Exception as e:
+            result = {"error": str(e)}
+            has_error = True
 
-        self._tracer.end_span(status="ERROR" if has_error else "OK")
-        self._tracer.end_span(status="ERROR" if has_error else "OK")
+        error_attrs = {"error": True, "error.message": result["error"]} if has_error else None
+        self._tracer.end_span(status="ERROR" if has_error else "OK", attributes=error_attrs)
+        self._tracer.end_span(status="ERROR" if has_error else "OK", attributes=error_attrs)
 
         return {
             "type": "tool_result",
