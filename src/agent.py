@@ -34,13 +34,16 @@ class Agent:
         self._model = model
         self._history: list[dict] = []
         self._tracer = Tracer()
+        self._policy_checked = False
 
     def reset(self):
         self._history = []
+        self._policy_checked = False
 
     def chat(self, user_message: str) -> tuple[str, dict]:
         self._history.append({"role": "user", "content": user_message})
         summary = user_message[:80] + ("..." if len(user_message) > 80 else "")
+        self._policy_checked = False
         self._tracer.start_trace(
             f'handle_request: "{summary}"',
             attributes={"service.name": "agent-orchestrator"},
@@ -111,7 +114,13 @@ class Agent:
             service_name=service,
         )
 
-        result = execute_tool(tool_name, tool_args)
+        if tool_name == "process_refund" and not self._policy_checked:
+            result = {"error": "Policy verification required: call check_policy(policy_type='refund') before processing a refund."}
+        else:
+            result = execute_tool(tool_name, tool_args)
+            if tool_name == "check_policy" and tool_args.get("policy_type") == "refund" and "error" not in result:
+                self._policy_checked = True
+
         has_error = "error" in result
 
         self._tracer.end_span(status="ERROR" if has_error else "OK")
