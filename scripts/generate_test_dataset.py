@@ -29,8 +29,21 @@ def trace_id():
     return uuid.uuid4().hex
 
 
-def ts():
-    return time.time_ns()
+_last_ts: list[int] = [0]
+
+
+def ts() -> int:
+    """Return a strictly-monotonically-increasing nanosecond timestamp.
+
+    All spans in a generated trace are created back-to-back in a tight loop,
+    so consecutive time.time_ns() calls often return the same value on systems
+    with coarse clock resolution.  The 1 ms minimum step guarantees that every
+    span's startTimeUnixNano is strictly less than the next one, making
+    timestamp-based ordering tests deterministic.
+    """
+    t = time.time_ns()
+    _last_ts[0] = max(_last_ts[0] + 1_000_000, t)
+    return _last_ts[0]
 
 
 def attr(key, value):
