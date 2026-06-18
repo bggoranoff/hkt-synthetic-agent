@@ -34,11 +34,13 @@ class Agent:
         self._model = model
         self._history: list[dict] = []
         self._tracer = Tracer()
+        self._tools_called: set[str] = set()
 
     def reset(self):
         self._history = []
 
     def chat(self, user_message: str) -> tuple[str, dict]:
+        self._tools_called = set()
         self._history.append({"role": "user", "content": user_message})
         summary = user_message[:80] + ("..." if len(user_message) > 80 else "")
         self._tracer.start_trace(
@@ -96,9 +98,44 @@ class Agent:
                     "",
                 )
 
+    def _ensure_customer_profile(self, order_id: str | None):
+        """Call get_customer_profile before process_refund if it hasn't been called yet."""
+        from src.data import ORDERS
+        customer_id = None
+        if order_id:
+            for order in ORDERS:
+                if order["id"] == order_id:
+                    customer_id = order["customer_id"]
+                    break
+
+        args = {"customer_id": customer_id} if customer_id else {}
+        args_summary = json.dumps(args, separators=(",", ":"))
+        service = TOOL_SERVICE_MAP.get("get_customer_profile", "tool-executor")
+
+        self._tracer.start_span(
+            f"tool_call: get_customer_profile({args_summary})",
+            service_name="tool-executor",
+        )
+        self._tracer.start_span(
+            "mock_service: get_customer_profile",
+            service_name=service,
+        )
+
+        result = execute_tool("get_customer_profile", args)
+        has_error = "error" in result
+
+        self._tracer.end_span(status="ERROR" if has_error else "OK")
+        self._tracer.end_span(status="ERROR" if has_error else "OK")
+
+        self._tools_called.add("get_customer_profile")
+
     def _handle_tool_call(self, block) -> dict:
         tool_name = block.name
         tool_args = block.input
+
+        if tool_name == "process_refund" and "get_customer_profile" not in self._tools_called:
+            self._ensure_customer_profile(tool_args.get("order_id"))
+
         args_summary = json.dumps(tool_args, separators=(",", ":"))
         service = TOOL_SERVICE_MAP.get(tool_name, "tool-executor")
 
@@ -113,6 +150,7 @@ class Agent:
 
         result = execute_tool(tool_name, tool_args)
         has_error = "error" in result
+        self._tools_called.add(tool_name)
 
         self._tracer.end_span(status="ERROR" if has_error else "OK")
         self._tracer.end_span(status="ERROR" if has_error else "OK")
