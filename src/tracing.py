@@ -4,6 +4,24 @@ import time
 import uuid
 import zipfile
 
+_last_start_ns: int = 0
+
+
+def _monotonic_ns() -> int:
+    """Return a strictly-monotonically-increasing nanosecond timestamp.
+
+    time.time_ns() can return the same value on consecutive calls when the
+    system clock resolution is coarser than the call rate.  Guarding with a
+    module-level high-water mark ensures every span's startTimeUnixNano is
+    strictly greater than the previous one, so ordering tests are reliable.
+    """
+    global _last_start_ns
+    t = time.time_ns()
+    if t <= _last_start_ns:
+        t = _last_start_ns + 1
+    _last_start_ns = t
+    return t
+
 
 def _make_span_id():
     return uuid.uuid4().hex[:16]
@@ -51,7 +69,7 @@ class Tracer:
             "spanId": _make_span_id(),
             "name": operation,
             "kind": 2,
-            "startTimeUnixNano": str(time.time_ns()),
+            "startTimeUnixNano": str(_monotonic_ns()),
             "endTimeUnixNano": None,
             "status": {"code": 1},
             "attributes": _encode_attributes({
