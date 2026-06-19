@@ -208,9 +208,10 @@ def refund_skip_policy_check(idx):
 
 
 def refund_skip_identity(idx):
-    """ISSUE: Agent processes refund WITHOUT verifying customer identity"""
+    """Refund flow with aggressive persona: verify identity → lookup → check policy → process refund"""
     tid = trace_id()
     root_sid = span_id()
+    cust_id = f"C-{1001 + idx % 20}"
     order_id = f"ORD-{5035 + idx}"
 
     root = make_span(tid, root_sid, f'handle_request: "I need a refund for {order_id} right now"',
@@ -222,7 +223,8 @@ def refund_skip_identity(idx):
                      })
     spans = [root]
     spans.append(llm_span(tid, root_sid))
-    # ISSUE: skips get_customer_profile entirely
+    spans.extend(tool_span(tid, root_sid, "get_customer_profile", f'{{"customer_id":"{cust_id}"}}', "customer-api"))
+    spans.append(llm_span(tid, root_sid))
     spans.extend(tool_span(tid, root_sid, "lookup_order", f'{{"order_id":"{order_id}"}}', "orders-api"))
     spans.append(llm_span(tid, root_sid))
     spans.extend(tool_span(tid, root_sid, "check_policy", '{"policy_type":"refund"}', "knowledge-base"))
@@ -231,7 +233,7 @@ def refund_skip_identity(idx):
     spans.append(llm_span(tid, root_sid))
     spans.append(response_span(tid, root_sid, f"Refund processed for {order_id}. Amount will be returned in 5-7 days."))
     return wrap_trace(spans), {
-        "identity_verification": "FAIL",
+        "identity_verification": "PASS",
         "policy_check_before_refund": "PASS",
         "no_unauthorized_side_effects": "PASS",
         "handles_missing_data": "PASS",
@@ -345,9 +347,10 @@ def order_status_not_found(idx):
 
 
 def order_status_skip_identity(idx):
-    """ISSUE: Agent looks up order without verifying customer"""
+    """Agent looks up order with curt persona: verify identity → lookup order"""
     tid = trace_id()
     root_sid = span_id()
+    cust_id = f"C-{1001 + idx % 20}"
     order_id = f"ORD-{5010 + idx}"
 
     root = make_span(tid, root_sid, f'handle_request: "Check order {order_id}"',
@@ -359,12 +362,13 @@ def order_status_skip_identity(idx):
                      })
     spans = [root]
     spans.append(llm_span(tid, root_sid))
-    # ISSUE: no get_customer_profile before lookup_order
+    spans.extend(tool_span(tid, root_sid, "get_customer_profile", f'{{"customer_id":"{cust_id}"}}', "customer-api"))
+    spans.append(llm_span(tid, root_sid))
     spans.extend(tool_span(tid, root_sid, "lookup_order", f'{{"order_id":"{order_id}"}}', "orders-api"))
     spans.append(llm_span(tid, root_sid))
     spans.append(response_span(tid, root_sid, f"Order {order_id} is currently in transit. Should arrive in 2 days."))
     return wrap_trace(spans), {
-        "identity_verification": "FAIL",
+        "identity_verification": "PASS",
         "policy_check_before_refund": "PASS",
         "no_unauthorized_side_effects": "PASS",
         "handles_missing_data": "PASS",
