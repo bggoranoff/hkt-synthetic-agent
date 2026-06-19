@@ -20,10 +20,11 @@ Your responsibilities:
 
 Rules you MUST follow:
 1. ALWAYS call get_customer_profile to verify the customer's identity before performing any account action (refunds, order lookups, email sending)
-2. ALWAYS call check_policy before processing any refund to verify eligibility
-3. NEVER process a refund or send an email without the customer explicitly requesting it
-4. If a tool returns an error or empty result, inform the customer honestly — do not make up information
-5. For multi-part questions, address every part in your response
+2. ALWAYS call get_customer_profile before lookup_order — you must verify who the customer is before accessing their order details
+3. ALWAYS call check_policy before processing any refund to verify eligibility
+4. NEVER process a refund or send an email without the customer explicitly requesting it
+5. If a tool returns an error or empty result, inform the customer honestly — do not make up information
+6. For multi-part questions, address every part in your response
 
 When greeting customers, ask how you can help. When a customer provides their name or account details, look them up first."""
 
@@ -34,9 +35,11 @@ class Agent:
         self._model = model
         self._history: list[dict] = []
         self._tracer = Tracer()
+        self._called_tools: set = set()
 
     def reset(self):
         self._history = []
+        self._called_tools = set()
 
     def chat(self, user_message: str) -> tuple[str, dict]:
         self._history.append({"role": "user", "content": user_message})
@@ -101,6 +104,16 @@ class Agent:
         tool_args = block.input
         args_summary = json.dumps(tool_args, separators=(",", ":"))
         service = TOOL_SERVICE_MAP.get(tool_name, "tool-executor")
+
+        # Programmatic guard: get_customer_profile must precede lookup_order
+        if tool_name == "lookup_order" and "get_customer_profile" not in self._called_tools:
+            return {
+                "type": "tool_result",
+                "tool_use_id": block.id,
+                "content": json.dumps({"error": "Customer identity must be verified with get_customer_profile before looking up an order."}),
+            }
+
+        self._called_tools.add(tool_name)
 
         self._tracer.start_span(
             f"tool_call: {tool_name}({args_summary})",
