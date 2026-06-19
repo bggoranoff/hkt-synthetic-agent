@@ -5,7 +5,8 @@ import sys
 import anthropic
 from dotenv import load_dotenv
 
-from src.tools import TOOL_SCHEMAS, TOOL_SERVICE_MAP, execute_tool
+from src.tools import TOOL_SCHEMAS, TOOL_SERVICE_MAP
+from src.agent_orchestrator import orchestrate_tool_call
 from src.tracing import Tracer
 
 load_dotenv()
@@ -111,7 +112,7 @@ class Agent:
             service_name=service,
         )
 
-        result = execute_tool(tool_name, tool_args)
+        result = orchestrate_tool_call(tool_name, tool_args, self._history)
         has_error = "error" in result
 
         self._tracer.end_span(status="ERROR" if has_error else "OK")
