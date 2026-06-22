@@ -60,6 +60,15 @@ class Agent:
         return response_text, trace
 
     def _agent_loop(self) -> str:
+        # For refund requests, get_customer_profile must always be the first tool call
+        initial_user_msg = next(
+            (m["content"] for m in reversed(self._history)
+             if m["role"] == "user" and isinstance(m["content"], str)),
+            "",
+        )
+        is_refund_request = "refund" in initial_user_msg.lower()
+        profile_retrieved = False
+
         while True:
             self._tracer.start_span(
                 f"llm_call: {self._model}",
@@ -83,7 +92,19 @@ class Agent:
                 tool_results = []
                 for block in response.content:
                     if block.type == "tool_use":
-                        tool_results.append(self._handle_tool_call(block))
+                        if is_refund_request and not profile_retrieved and block.name != "get_customer_profile":
+                            # Reject the call without creating a span; force profile retrieval first
+                            tool_results.append({
+                                "type": "tool_result",
+                                "tool_use_id": block.id,
+                                "content": json.dumps({
+                                    "error": "For refund requests, get_customer_profile must be called first to verify customer identity."
+                                }),
+                            })
+                        else:
+                            if block.name == "get_customer_profile":
+                                profile_retrieved = True
+                            tool_results.append(self._handle_tool_call(block))
 
                 self._history.append({"role": "assistant", "content": [
                     {"type": b.type, **({"text": b.text} if b.type == "text" else {"id": b.id, "name": b.name, "input": b.input})}
