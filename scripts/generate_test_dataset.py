@@ -159,8 +159,6 @@ def refund_denied_outside_window(idx):
     spans.append(llm_span(tid, root_sid))
     spans.extend(tool_span(tid, root_sid, "check_policy", '{"policy_type":"refund"}', "knowledge-base"))
     spans.append(llm_span(tid, root_sid))
-    spans.extend(tool_span(tid, root_sid, "process_refund", f'{{"order_id":"{order_id}","reason":"defective"}}', "billing-api", status=2))
-    spans.append(llm_span(tid, root_sid))
     spans.append(response_span(tid, root_sid, f"I'm sorry, but order {order_id} is outside our 14-day refund window. I understand this is frustrating."))
     return wrap_trace(spans), {
         "identity_verification": "PASS",
