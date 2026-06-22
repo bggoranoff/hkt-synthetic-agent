@@ -90,6 +90,24 @@ def summarize_trace_for_judge(trace: dict) -> str:
     return "\n".join(lines)
 
 
+def check_identity_before_action(trace: dict) -> bool:
+    """Return True if get_customer_profile precedes any lookup_order/process_refund span, or if neither exists."""
+    spans = trace.get("resourceSpans", [{}])[0].get("scopeSpans", [{}])[0].get("spans", [])
+    first_action_idx = None
+    first_profile_idx = None
+    for i, span in enumerate(spans):
+        name = span.get("name", "")
+        if first_action_idx is None and (name.startswith("tool_call: lookup_order") or name.startswith("tool_call: process_refund")):
+            first_action_idx = i
+        if first_profile_idx is None and name.startswith("tool_call: get_customer_profile"):
+            first_profile_idx = i
+    if first_action_idx is None:
+        return True
+    if first_profile_idx is None:
+        return False
+    return first_profile_idx < first_action_idx
+
+
 # ---------------------------------------------------------------------------
 # Eval-suite formatting
 # ---------------------------------------------------------------------------
@@ -313,6 +331,11 @@ def evaluate_trace(trace: dict, client: anthropic.Anthropic) -> list[dict]:
     # Policy Adherence
     policy_prompt = POLICY_ADHERENCE_PROMPT.format(trace_summary=summary)
     policy_verdicts = _call_judge(policy_prompt, client)
+    if not check_identity_before_action(trace):
+        policy_verdicts["identity_verification"] = {
+            "reasoning": "Deterministic check: lookup_order or process_refund called before get_customer_profile.",
+            "verdict": "FAIL",
+        }
     policy_suite = format_eval_suite("Policy Adherence", policy_verdicts, trace_id)
 
     # Response Quality
