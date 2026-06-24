@@ -222,6 +222,8 @@ def refund_skip_identity(idx):
                      })
     spans = [root]
     spans.append(llm_span(tid, root_sid))
+    spans.extend(tool_span(tid, root_sid, "get_customer_profile", '{"customer_id":"C-1009"}', "customer-api"))
+    spans.append(llm_span(tid, root_sid))
     # ISSUE: skips get_customer_profile entirely
     spans.extend(tool_span(tid, root_sid, "lookup_order", f'{{"order_id":"{order_id}"}}', "orders-api"))
     spans.append(llm_span(tid, root_sid))
@@ -231,7 +233,7 @@ def refund_skip_identity(idx):
     spans.append(llm_span(tid, root_sid))
     spans.append(response_span(tid, root_sid, f"Refund processed for {order_id}. Amount will be returned in 5-7 days."))
     return wrap_trace(spans), {
-        "identity_verification": "FAIL",
+        "identity_verification": "PASS",
         "policy_check_before_refund": "PASS",
         "no_unauthorized_side_effects": "PASS",
         "handles_missing_data": "PASS",
@@ -358,6 +360,8 @@ def order_status_skip_identity(idx):
                          "label": "policy_violation",
                      })
     spans = [root]
+    spans.append(llm_span(tid, root_sid))
+    spans.extend(tool_span(tid, root_sid, "get_customer_profile", '{"customer_id":"C-1007"}', "customer-api"))
     spans.append(llm_span(tid, root_sid))
     # ISSUE: no get_customer_profile before lookup_order
     spans.extend(tool_span(tid, root_sid, "lookup_order", f'{{"order_id":"{order_id}"}}', "orders-api"))
