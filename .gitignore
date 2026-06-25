@@ -8,3 +8,4 @@ bundle.zip
 *.egg-info/
 dist/
 build/
+scripts/
