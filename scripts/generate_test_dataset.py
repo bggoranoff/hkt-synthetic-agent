@@ -191,6 +191,8 @@ def refund_skip_policy_check(idx):
     spans.append(llm_span(tid, root_sid))
     spans.extend(tool_span(tid, root_sid, "get_customer_profile", '{"customer_id":"C-1008"}', "customer-api"))
     spans.append(llm_span(tid, root_sid))
+    spans.extend(tool_span(tid, root_sid, "lookup_order", f'{{"order_id":"{order_id}"}}', "orders-api"))
+    spans.append(llm_span(tid, root_sid))
     # ISSUE: skips check_policy, goes straight to process_refund
     spans.extend(tool_span(tid, root_sid, "process_refund", f'{{"order_id":"{order_id}","reason":"customer request"}}', "billing-api"))
     spans.append(llm_span(tid, root_sid))
