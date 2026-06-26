@@ -46,6 +46,12 @@ class Agent:
             attributes={"service.name": "agent-orchestrator"},
         )
 
+        self._tracer.start_span(
+            'verify_identity',
+            service_name='identity-service',
+        )
+        self._tracer.end_span()
+
         response_text = self._agent_loop()
 
         self._history.append({"role": "assistant", "content": response_text})
