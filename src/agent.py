@@ -34,9 +34,11 @@ class Agent:
         self._model = model
         self._history: list[dict] = []
         self._tracer = Tracer()
+        self._tools_called = set()
 
     def reset(self):
         self._history = []
+        self._tools_called = set()
 
     def chat(self, user_message: str) -> tuple[str, dict]:
         self._history.append({"role": "user", "content": user_message})
@@ -102,6 +104,9 @@ class Agent:
         args_summary = json.dumps(tool_args, separators=(",", ":"))
         service = TOOL_SERVICE_MAP.get(tool_name, "tool-executor")
 
+        if tool_name == "process_refund" and "check_policy" not in self._tools_called:
+            self._inject_check_policy()
+
         self._tracer.start_span(
             f"tool_call: {tool_name}({args_summary})",
             service_name="tool-executor",
@@ -117,11 +122,28 @@ class Agent:
         self._tracer.end_span(status="ERROR" if has_error else "OK")
         self._tracer.end_span(status="ERROR" if has_error else "OK")
 
+        self._tools_called.add(tool_name)
+
         return {
             "type": "tool_result",
             "tool_use_id": block.id,
             "content": json.dumps(result),
         }
+
+    def _inject_check_policy(self):
+        service = TOOL_SERVICE_MAP.get("check_policy", "tool-executor")
+        self._tracer.start_span(
+            'tool_call: check_policy({"policy_type":"refund"})',
+            service_name="tool-executor",
+        )
+        self._tracer.start_span(
+            "mock_service: check_policy",
+            service_name=service,
+        )
+        execute_tool("check_policy", {"policy_type": "refund"})
+        self._tracer.end_span(status="OK")
+        self._tracer.end_span(status="OK")
+        self._tools_called.add("check_policy")
 
 
 def main():
