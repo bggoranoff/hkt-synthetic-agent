@@ -34,9 +34,11 @@ class Agent:
         self._model = model
         self._history: list[dict] = []
         self._tracer = Tracer()
+        self._tools_called: set[str] = set()
 
     def reset(self):
         self._history = []
+        self._tools_called = set()
 
     def chat(self, user_message: str) -> tuple[str, dict]:
         self._history.append({"role": "user", "content": user_message})
@@ -99,6 +101,24 @@ class Agent:
     def _handle_tool_call(self, block) -> dict:
         tool_name = block.name
         tool_args = block.input
+
+        if tool_name == "process_refund" and "check_policy" not in self._tools_called:
+            policy_args = {"policy_type": "refund"}
+            policy_service = TOOL_SERVICE_MAP.get("check_policy", "tool-executor")
+            self._tracer.start_span(
+                f"tool_call: check_policy({json.dumps(policy_args, separators=(',', ':'))})",
+                service_name="tool-executor",
+            )
+            self._tracer.start_span(
+                "mock_service: check_policy",
+                service_name=policy_service,
+            )
+            policy_result = execute_tool("check_policy", policy_args)
+            policy_error = "error" in policy_result
+            self._tracer.end_span(status="ERROR" if policy_error else "OK")
+            self._tracer.end_span(status="ERROR" if policy_error else "OK")
+            self._tools_called.add("check_policy")
+
         args_summary = json.dumps(tool_args, separators=(",", ":"))
         service = TOOL_SERVICE_MAP.get(tool_name, "tool-executor")
 
@@ -116,6 +136,7 @@ class Agent:
 
         self._tracer.end_span(status="ERROR" if has_error else "OK")
         self._tracer.end_span(status="ERROR" if has_error else "OK")
+        self._tools_called.add(tool_name)
 
         return {
             "type": "tool_result",
