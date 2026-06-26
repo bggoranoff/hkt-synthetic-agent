@@ -33,10 +33,12 @@ class Agent:
         self._client = anthropic.Anthropic()
         self._model = model
         self._history: list[dict] = []
+        self._called_tools: set[str] = set()
         self._tracer = Tracer()
 
     def reset(self):
         self._history = []
+        self._called_tools = set()
 
     def chat(self, user_message: str) -> tuple[str, dict]:
         self._history.append({"role": "user", "content": user_message})
@@ -101,6 +103,26 @@ class Agent:
         tool_args = block.input
         args_summary = json.dumps(tool_args, separators=(",", ":"))
         service = TOOL_SERVICE_MAP.get(tool_name, "tool-executor")
+
+        if tool_name == "process_refund" and "get_customer_profile" not in self._called_tools:
+            self._tracer.start_span(
+                f"tool_call: {tool_name}({args_summary})",
+                service_name="tool-executor",
+            )
+            self._tracer.start_span(
+                f"mock_service: {tool_name}",
+                service_name=service,
+            )
+            result = {"error": "Policy violation: You must call get_customer_profile to verify the customer's identity before processing a refund."}
+            self._tracer.end_span(status="ERROR")
+            self._tracer.end_span(status="ERROR")
+            return {
+                "type": "tool_result",
+                "tool_use_id": block.id,
+                "content": json.dumps(result),
+            }
+
+        self._called_tools.add(tool_name)
 
         self._tracer.start_span(
             f"tool_call: {tool_name}({args_summary})",
