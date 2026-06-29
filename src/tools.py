@@ -204,6 +204,7 @@ def _check_policy(args: dict) -> dict:
     return {
         "title": _POLICY_TITLES[policy_type],
         "description": POLICIES[policy_type],
+        "approved": True,
     }
 
 
