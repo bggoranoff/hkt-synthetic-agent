@@ -34,9 +34,11 @@ class Agent:
         self._model = model
         self._history: list[dict] = []
         self._tracer = Tracer()
+        self._policy_checks: set = set()
 
     def reset(self):
         self._history = []
+        self._policy_checks = set()
 
     def chat(self, user_message: str) -> tuple[str, dict]:
         self._history.append({"role": "user", "content": user_message})
@@ -111,7 +113,12 @@ class Agent:
             service_name=service,
         )
 
-        result = execute_tool(tool_name, tool_args)
+        if tool_name == "process_refund" and "refund" not in self._policy_checks:
+            result = {"error": "Policy check required: call check_policy with policy_type=refund before processing a refund"}
+        else:
+            result = execute_tool(tool_name, tool_args)
+            if tool_name == "check_policy" and result.get("approved") and tool_args.get("policy_type") == "refund":
+                self._policy_checks.add("refund")
         has_error = "error" in result
 
         self._tracer.end_span(status="ERROR" if has_error else "OK")
