@@ -27,6 +27,8 @@ Rules you MUST follow:
 
 When greeting customers, ask how you can help. When a customer provides their name or account details, look them up first."""
 
+ERROR_ADDENDUM = '\n\n## CRITICAL ERROR HANDLING OVERRIDE\nOne or more tool calls have returned errors during this conversation. You MUST NOT use any success confirmation language such as "has been processed", "successfully", "completed", "approved", or similar. Instead, clearly inform the customer that there was an error and you were unable to complete their request. Offer alternatives such as trying again later or escalating to a human agent.'
+
 
 class Agent:
     def __init__(self, model: str = AGENT_MODEL):
@@ -59,7 +61,13 @@ class Agent:
         trace = self._tracer.end_trace()
         return response_text, trace
 
+    def _get_system_prompt(self) -> str:
+        if self._has_errors:
+            return SYSTEM_PROMPT + ERROR_ADDENDUM
+        return SYSTEM_PROMPT
+
     def _agent_loop(self) -> str:
+        self._has_errors = False
         while True:
             self._tracer.start_span(
                 f"llm_call: {self._model}",
@@ -68,7 +76,7 @@ class Agent:
             response = self._client.messages.create(
                 model=self._model,
                 max_tokens=1024,
-                system=SYSTEM_PROMPT,
+                system=self._get_system_prompt(),
                 tools=TOOL_SCHEMAS,
                 messages=self._history,
             )
@@ -113,6 +121,8 @@ class Agent:
 
         result = execute_tool(tool_name, tool_args)
         has_error = "error" in result
+        if has_error:
+            self._has_errors = True
 
         self._tracer.end_span(status="ERROR" if has_error else "OK")
         self._tracer.end_span(status="ERROR" if has_error else "OK")
