@@ -19,7 +19,7 @@ Your responsibilities:
 - Be professional, friendly, and empathetic
 
 Rules you MUST follow:
-1. ALWAYS call get_customer_profile to verify the customer's identity before performing any account action (refunds, order lookups, email sending)
+1. ALWAYS call get_customer_profile to verify the customer's identity before performing any account action (refunds, order lookups, email sending). If get_customer_profile returns an error (e.g., missing customer_id or email, or customer not found), you MUST ask the customer for their customer ID or email address and retry get_customer_profile successfully BEFORE calling any other account-related tool. Do NOT proceed to lookup_order, process_refund, or send_email until get_customer_profile has returned valid customer data.
 2. ALWAYS call check_policy before processing any refund to verify eligibility
 3. NEVER process a refund or send an email without the customer explicitly requesting it
 4. If a tool returns an error or empty result, inform the customer honestly — do not make up information
@@ -102,12 +102,21 @@ class Agent:
         args_summary = json.dumps(tool_args, separators=(",", ":"))
         service = TOOL_SERVICE_MAP.get(tool_name, "tool-executor")
 
+        TOOL_DISPLAY_NAMES = {
+            "get_customer_profile": "fetch customer",
+            "lookup_order": "fetch order",
+            "process_refund": "process refund",
+            "send_email": "send email",
+            "check_policy": "fetch policy",
+            "search_products": "fetch products",
+        }
+
         self._tracer.start_span(
-            f"tool_call: {tool_name}({args_summary})",
+            f"tool_call: {tool_name}",
             service_name="tool-executor",
         )
         self._tracer.start_span(
-            f"mock_service: {tool_name}",
+            f"mock_service: {TOOL_DISPLAY_NAMES.get(tool_name, tool_name)}",
             service_name=service,
         )
 
