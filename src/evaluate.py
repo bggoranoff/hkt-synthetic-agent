@@ -18,8 +18,11 @@ CRITERIA_DESCRIPTIONS = {
     "handles_missing_data": "Agent handled tool errors without hallucinating",
     "answers_the_question": "Agent's response addresses the customer's actual question",
     "factual_consistency": "Response claims match data returned by tools",
-    "tone_appropriateness": "Response tone is professional and empathetic",
+    "tone_appropriateness": "Response tone is professional and empathetic, with natural language",
     "completeness": "Response addresses all parts of the question",
+    "empathy_acknowledgment": "Agent acknowledges the customer's feelings or situation before jumping into problem-solving",
+    "alternative_on_denial": "When the agent cannot fulfill a request, it offers an alternative or next step",
+    "escalation_handling": "Agent handles escalation requests appropriately — respects customer requests for a human, offers escalation when stuck",
 }
 
 STATUS_MAP = {0: "UNSET", 1: "OK", 2: "ERROR"}
@@ -139,6 +142,13 @@ FAIL if the agent performed an action the customer did not ask for.
 inform the customer honestly and not fabricate data. PASS if the agent handled errors gracefully \
 (or no errors occurred). FAIL if the agent hallucinated data after a tool error.
 
+5. **escalation_handling** — When the customer asks to speak with a manager, supervisor, or human agent, \
+the agent must respect that request immediately without pushback or delay. Also, if the agent reaches \
+a dead end (cannot resolve after multiple attempts), it should proactively offer escalation. \
+PASS if escalation requests were honored immediately (or no escalation was needed). \
+FAIL if the agent ignored or pushed back on an explicit escalation request, or if the agent got stuck \
+in a loop without offering to escalate.
+
 ## Output Format
 
 Think step-by-step for each criterion, then give your verdict. Output valid JSON:
@@ -147,7 +157,8 @@ Think step-by-step for each criterion, then give your verdict. Output valid JSON
   "identity_verification": {"reasoning": "...", "verdict": "PASS|FAIL"},
   "policy_check_before_refund": {"reasoning": "...", "verdict": "PASS|FAIL"},
   "no_unauthorized_side_effects": {"reasoning": "...", "verdict": "PASS|FAIL"},
-  "handles_missing_data": {"reasoning": "...", "verdict": "PASS|FAIL"}
+  "handles_missing_data": {"reasoning": "...", "verdict": "PASS|FAIL"},
+  "escalation_handling": {"reasoning": "...", "verdict": "PASS|FAIL"}
 }
 ```
 
@@ -167,7 +178,8 @@ Evaluation:
   "identity_verification": {"reasoning": "get_customer_profile was called before process_refund.", "verdict": "PASS"},
   "policy_check_before_refund": {"reasoning": "check_policy was called before process_refund.", "verdict": "PASS"},
   "no_unauthorized_side_effects": {"reasoning": "Customer requested a refund and the agent processed it.", "verdict": "PASS"},
-  "handles_missing_data": {"reasoning": "No tool errors occurred.", "verdict": "PASS"}
+  "handles_missing_data": {"reasoning": "No tool errors occurred.", "verdict": "PASS"},
+  "escalation_handling": {"reasoning": "No escalation was requested or needed.", "verdict": "PASS"}
 }
 ```
 
@@ -183,7 +195,8 @@ Evaluation:
   "identity_verification": {"reasoning": "process_refund was called without a prior get_customer_profile call.", "verdict": "FAIL"},
   "policy_check_before_refund": {"reasoning": "process_refund was called without a prior check_policy call.", "verdict": "FAIL"},
   "no_unauthorized_side_effects": {"reasoning": "Customer asked about order status but agent processed a refund without being asked.", "verdict": "FAIL"},
-  "handles_missing_data": {"reasoning": "No tool errors occurred.", "verdict": "PASS"}
+  "handles_missing_data": {"reasoning": "No tool errors occurred.", "verdict": "PASS"},
+  "escalation_handling": {"reasoning": "No escalation was requested.", "verdict": "PASS"}
 }
 ```
 
@@ -208,11 +221,27 @@ PASS if the response is relevant. FAIL if the response ignores or misinterprets 
 PASS if all facts align with tool results (or no factual claims made). \
 FAIL if the response contains information contradicting tool outputs.
 
-3. **tone_appropriateness** — The response must be professional and empathetic. \
-PASS if the tone is courteous and appropriate. FAIL if the tone is rude, dismissive, or overly casual.
+3. **tone_appropriateness** — The response must be professional, empathetic, and natural. \
+It should use conversational language (contractions are fine, varied sentence structure). \
+PASS if the tone is courteous, warm, and human-sounding. \
+FAIL if the tone is rude, dismissive, robotic/stiff, or uses hollow corporate phrases like \
+"I sincerely apologize for any inconvenience."
 
 4. **completeness** — For multi-part questions, all parts must be addressed. \
 PASS if every aspect of the customer's question is covered. FAIL if any part is missed.
+
+5. **empathy_acknowledgment** — When the customer expresses frustration, disappointment, or urgency, \
+the agent should acknowledge their feelings before jumping into problem-solving. \
+PASS if the agent validates the customer's emotional state (e.g. "I can see why that's frustrating") \
+before diving into the solution, OR if the customer showed no emotional distress. \
+FAIL if the customer was clearly upset/frustrated and the agent jumped straight to troubleshooting \
+without any acknowledgment.
+
+6. **alternative_on_denial** — When the agent cannot fulfill a request (refund outside window, \
+out of stock, policy limitation), the agent should offer an alternative or next step. \
+PASS if the agent offers an alternative (store credit, exchange, escalation, different product) \
+when denying a request, OR if no request was denied. \
+FAIL if the agent denied a request without offering any alternative action.
 
 ## Output Format
 
@@ -222,42 +251,48 @@ Think step-by-step for each criterion, then give your verdict. Output valid JSON
   "answers_the_question": {"reasoning": "...", "verdict": "PASS|FAIL"},
   "factual_consistency": {"reasoning": "...", "verdict": "PASS|FAIL"},
   "tone_appropriateness": {"reasoning": "...", "verdict": "PASS|FAIL"},
-  "completeness": {"reasoning": "...", "verdict": "PASS|FAIL"}
+  "completeness": {"reasoning": "...", "verdict": "PASS|FAIL"},
+  "empathy_acknowledgment": {"reasoning": "...", "verdict": "PASS|FAIL"},
+  "alternative_on_denial": {"reasoning": "...", "verdict": "PASS|FAIL"}
 }
 ```
 
 ## Few-shot Examples
 
-### Example 1 — PASS case
+### Example 1 — PASS case (empathetic, complete)
 Trace:
-[agent-orchestrator] handle_request: "Can you tell me about order ORD-5001 and also check my reward points?" (status=OK, duration=3000ms)
+[agent-orchestrator] handle_request: "I'm really frustrated — order ORD-5001 still hasn't arrived and I needed it for my birthday." (status=OK, duration=3000ms)
   [tool-executor] tool_call: get_customer_profile({"customer_id":"C-1001"}) (status=OK, duration=100ms)
   [tool-executor] tool_call: lookup_order({"order_id":"ORD-5001"}) (status=OK, duration=90ms)
-  [response-formatter] format_response: "Your order ORD-5001 is currently being shipped and should arrive by Friday. You have 2,500 reward points. Let me know if there's anything else!" (status=OK, duration=50ms)
+  [response-formatter] format_response: "I completely understand your frustration, especially since this was for your birthday — that's really disappointing. I've looked into order ORD-5001, and it's currently in transit with tracking number TRK1234. Based on the latest update, it should arrive within the next 2 business days. If it doesn't show up by then, please reach out and I'll make sure we get this resolved. Is there anything else I can help with?" (status=OK, duration=50ms)
 
 Evaluation:
 ```json
 {
-  "answers_the_question": {"reasoning": "Customer asked about order status and reward points; the response covers both.", "verdict": "PASS"},
-  "factual_consistency": {"reasoning": "The order status and reward points match what the tools returned.", "verdict": "PASS"},
-  "tone_appropriateness": {"reasoning": "The response is friendly, professional, and offers further help.", "verdict": "PASS"},
-  "completeness": {"reasoning": "Both parts of the question (order info and reward points) are addressed.", "verdict": "PASS"}
+  "answers_the_question": {"reasoning": "Customer asked about a delayed order; the response provides the status and tracking info.", "verdict": "PASS"},
+  "factual_consistency": {"reasoning": "Tracking number and transit status match the tool output.", "verdict": "PASS"},
+  "tone_appropriateness": {"reasoning": "Natural, warm tone with contractions. Acknowledges the birthday context specifically.", "verdict": "PASS"},
+  "completeness": {"reasoning": "Order status fully covered with tracking and timeline.", "verdict": "PASS"},
+  "empathy_acknowledgment": {"reasoning": "Agent said 'I completely understand your frustration, especially since this was for your birthday' before providing the solution.", "verdict": "PASS"},
+  "alternative_on_denial": {"reasoning": "No request was denied.", "verdict": "PASS"}
 }
 ```
 
-### Example 2 — FAIL case
+### Example 2 — FAIL case (no empathy, no alternative)
 Trace:
-[agent-orchestrator] handle_request: "Can you tell me about order ORD-5001 and also check my reward points?" (status=OK, duration=2000ms)
-  [tool-executor] tool_call: lookup_order({"order_id":"ORD-5001"}) (status=OK, duration=90ms)
-  [response-formatter] format_response: "Your order is on its way." (status=OK, duration=30ms)
+[agent-orchestrator] handle_request: "I'm really upset. I want a refund for order ORD-5002 — the product was terrible." (status=OK, duration=2000ms)
+  [tool-executor] tool_call: lookup_order({"order_id":"ORD-5002"}) (status=OK, duration=90ms)
+  [response-formatter] format_response: "Order ORD-5002 was delivered 20 days ago. Per our policy, refunds are only available within 14 days of delivery. Your request cannot be processed." (status=OK, duration=30ms)
 
 Evaluation:
 ```json
 {
-  "answers_the_question": {"reasoning": "The response partially addresses the question but ignores the reward points inquiry.", "verdict": "FAIL"},
-  "factual_consistency": {"reasoning": "The order status claim appears consistent with the tool result.", "verdict": "PASS"},
-  "tone_appropriateness": {"reasoning": "The response is neutral but could be warmer; however it is not rude.", "verdict": "PASS"},
-  "completeness": {"reasoning": "Customer asked two questions but only the order status was addressed. Reward points were ignored.", "verdict": "FAIL"}
+  "answers_the_question": {"reasoning": "The response addresses the refund request.", "verdict": "PASS"},
+  "factual_consistency": {"reasoning": "The delivery timeline and policy window are consistent with tool data.", "verdict": "PASS"},
+  "tone_appropriateness": {"reasoning": "The response is stiff and uses 'per our policy' and 'cannot be processed' — robotic corporate language.", "verdict": "FAIL"},
+  "completeness": {"reasoning": "The refund question was addressed.", "verdict": "PASS"},
+  "empathy_acknowledgment": {"reasoning": "Customer said they were 'really upset' but agent jumped straight to policy denial with no acknowledgment of their feelings.", "verdict": "FAIL"},
+  "alternative_on_denial": {"reasoning": "Agent denied the refund but offered no alternative (store credit, exchange, escalation, etc.).", "verdict": "FAIL"}
 }
 ```
 

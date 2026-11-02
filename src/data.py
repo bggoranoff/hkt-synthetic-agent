@@ -163,21 +163,52 @@ POLICIES: dict[str, str] = {
     "refund": (
         "Refunds are available within 14 days of delivery. Once a refund is "
         "approved, it will be processed within 5-7 business days back to the "
-        "original payment method. Items must be unused and in original packaging."
+        "original payment method. Items must be unused and in original packaging. "
+        "Damaged or defective items may be eligible for refund beyond the standard "
+        "window — these cases are reviewed individually."
     ),
     "return": (
         "Returns are accepted within 30 days of delivery. Items must be in "
         "their original condition with all tags attached. A prepaid return "
-        "shipping label will be provided once the return is initiated."
+        "shipping label will be provided once the return is initiated. "
+        "Return requests generate an RMA number for tracking. "
+        "Wrong or damaged items can be returned at no cost to the customer."
     ),
     "shipping": (
         "Standard shipping takes 3-5 business days. Expedited shipping "
         "(1-2 business days) is available for an additional fee. Free standard "
-        "shipping is offered on orders over $50."
+        "shipping is offered on orders over $50. "
+        "Tracking information is emailed once the order ships."
     ),
     "warranty": (
         "All electronics products come with a 1-year limited warranty covering "
         "manufacturer defects. Clothing and home items are covered for 90 days. "
-        "Warranty claims require proof of purchase."
+        "Warranty claims require proof of purchase. "
+        "For warranty service, contact support with your order number and a "
+        "description of the issue."
+    ),
+    "exchange": (
+        "Exchanges are available within 30 days of delivery for items of equal "
+        "or lesser value. For items of greater value, the customer pays the "
+        "difference. Exchanges ship within 2-3 business days of receiving the "
+        "original item."
     ),
 }
+
+# ---------------------------------------------------------------------------
+# Return / RMA Tracking
+# ---------------------------------------------------------------------------
+
+RETURNS: list[dict] = []
+
+_rma_statuses = ["initiated", "in_transit", "received", "inspected", "completed"]
+for _i in range(10):
+    _order = _rng.choice([o for o in ORDERS if o["status"] == "delivered"])
+    RETURNS.append({
+        "rma_number": f"RMA-{7001 + _i}",
+        "order_id": _order["id"],
+        "customer_id": _order["customer_id"],
+        "reason": _rng.choice(["changed_mind", "defective", "wrong_item", "damaged_in_shipping", "not_as_described"]),
+        "status": _rng.choice(_rma_statuses),
+        "created_days_ago": _rng.randint(1, 20),
+    })

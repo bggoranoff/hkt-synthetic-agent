@@ -3,7 +3,7 @@ from src.tools import execute_tool, TOOL_SCHEMAS
 
 def test_all_tool_schemas_have_required_fields():
     names = {t["name"] for t in TOOL_SCHEMAS}
-    assert names == {"get_customer_profile", "lookup_order", "search_products", "check_policy", "process_refund", "send_email"}
+    assert names == {"get_customer_profile", "lookup_order", "search_products", "check_policy", "process_refund", "send_email", "check_order_history", "create_return", "escalate_to_human"}
     for t in TOOL_SCHEMAS:
         assert "description" in t
         assert "input_schema" in t
@@ -79,3 +79,43 @@ def test_process_refund_already_refunded():
 def test_send_email():
     result = execute_tool("send_email", {"to": "test@example.com", "subject": "Test", "body": "Hello"})
     assert result["status"] == "sent"
+
+
+def test_check_order_history():
+    from src.data import CUSTOMERS, ORDERS
+    c = CUSTOMERS[0]
+    expected_count = sum(1 for o in ORDERS if o["customer_id"] == c["id"])
+    result = execute_tool("check_order_history", {"customer_id": c["id"]})
+    assert result["total_count"] == expected_count
+
+
+def test_check_order_history_no_orders():
+    result = execute_tool("check_order_history", {"customer_id": "C-9999"})
+    assert result["total_count"] == 0
+
+
+def test_create_return_success():
+    from src.data import ORDERS, RETURNS
+    eligible = next(
+        (o for o in ORDERS if o["status"] == "delivered" and (o.get("delivered_days_ago") or 0) <= 30
+         and not any(r["order_id"] == o["id"] for r in RETURNS)),
+        None,
+    )
+    if eligible:
+        result = execute_tool("create_return", {"order_id": eligible["id"], "reason": "changed_mind"})
+        assert result.get("status") == "initiated"
+        assert "rma_number" in result
+
+
+def test_create_return_not_delivered():
+    from src.data import ORDERS
+    processing = next((o for o in ORDERS if o["status"] == "processing"), None)
+    if processing:
+        result = execute_tool("create_return", {"order_id": processing["id"], "reason": "test"})
+        assert "error" in result
+
+
+def test_escalate_to_human():
+    result = execute_tool("escalate_to_human", {"reason": "customer request", "issue_summary": "Customer wants manager", "customer_id": "C-1001"})
+    assert result["status"] == "transferred"
+    assert "estimated_wait" in result

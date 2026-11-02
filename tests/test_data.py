@@ -1,4 +1,4 @@
-from src.data import CUSTOMERS, ORDERS, PRODUCTS, POLICIES
+from src.data import CUSTOMERS, ORDERS, PRODUCTS, POLICIES, RETURNS
 
 
 def test_customers_have_required_fields():
@@ -31,3 +31,14 @@ def test_policies_exist():
     assert "refund" in POLICIES
     assert "return" in POLICIES
     assert "shipping" in POLICIES
+    assert "exchange" in POLICIES
+
+
+def test_returns_reference_valid_orders():
+    order_ids = {o["id"] for o in ORDERS}
+    assert len(RETURNS) >= 1
+    for r in RETURNS:
+        assert r["order_id"] in order_ids
+        assert "rma_number" in r
+        assert "reason" in r
+        assert "status" in r

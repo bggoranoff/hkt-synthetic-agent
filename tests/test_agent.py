@@ -8,6 +8,9 @@ def test_system_prompt_contains_key_instructions():
     assert "ShopFlow" in SYSTEM_PROMPT
     assert "get_customer_profile" in SYSTEM_PROMPT
     assert "check_policy" in SYSTEM_PROMPT
+    assert "empathy" in SYSTEM_PROMPT.lower() or "feelings" in SYSTEM_PROMPT.lower()
+    assert "escalat" in SYSTEM_PROMPT.lower()
+    assert "alternative" in SYSTEM_PROMPT.lower()
 
 def _make_text_response(text):
     resp = MagicMock()
