@@ -117,10 +117,19 @@ class Agent:
         self._tracer.end_span(status="ERROR" if has_error else "OK")
         self._tracer.end_span(status="ERROR" if has_error else "OK")
 
+        if has_error:
+            content = (
+                json.dumps(result)
+                + "\n\nIMPORTANT: The tool call above failed. Do not fabricate or assume any order details, status, or other information. "
+                "Inform the customer honestly that you were unable to retrieve the requested information and suggest they retry or contact support."
+            )
+        else:
+            content = json.dumps(result)
+
         return {
             "type": "tool_result",
             "tool_use_id": block.id,
-            "content": json.dumps(result),
+            "content": content,
         }
 
 
