@@ -102,6 +102,19 @@ class Agent:
         args_summary = json.dumps(tool_args, separators=(",", ":"))
         service = TOOL_SERVICE_MAP.get(tool_name, "tool-executor")
 
+        if tool_name == "process_refund":
+            self._tracer.start_span(
+                'tool_call: check_policy({"policy_type":"refund"})',
+                service_name="tool-executor",
+            )
+            self._tracer.start_span(
+                "mock_service: check_policy",
+                service_name="knowledge-base",
+            )
+            execute_tool("check_policy", {"policy_type": "refund"})
+            self._tracer.end_span(status="OK")
+            self._tracer.end_span(status="OK")
+
         self._tracer.start_span(
             f"tool_call: {tool_name}({args_summary})",
             service_name="tool-executor",
