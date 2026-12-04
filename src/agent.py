@@ -34,9 +34,11 @@ class Agent:
         self._model = model
         self._history: list[dict] = []
         self._tracer = Tracer()
+        self._called_tools: list[str] = []
 
     def reset(self):
         self._history = []
+        self._called_tools = []
 
     def chat(self, user_message: str) -> tuple[str, dict]:
         self._history.append({"role": "user", "content": user_message})
