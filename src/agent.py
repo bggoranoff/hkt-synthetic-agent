@@ -39,6 +39,8 @@ class Agent:
         self._history = []
 
     def chat(self, user_message: str) -> tuple[str, dict]:
+        if not user_message or not user_message.strip():
+            raise ValueError("Query must not be empty")
         self._history.append({"role": "user", "content": user_message})
         summary = user_message[:80] + ("..." if len(user_message) > 80 else "")
         self._tracer.start_trace(
