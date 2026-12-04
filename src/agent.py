@@ -60,6 +60,7 @@ class Agent:
         return response_text, trace
 
     def _agent_loop(self) -> str:
+        tools_called: set[str] = set()
         while True:
             self._tracer.start_span(
                 f"llm_call: {self._model}",
@@ -80,9 +81,15 @@ class Agent:
             })
 
             if response.stop_reason == "tool_use":
+                requested_tools = [b.name for b in response.content if b.type == "tool_use"]
+                if "process_refund" in requested_tools and "get_customer_profile" not in tools_called:
+                    self._force_customer_profile_check()
+                    tools_called.add("get_customer_profile")
+
                 tool_results = []
                 for block in response.content:
                     if block.type == "tool_use":
+                        tools_called.add(block.name)
                         tool_results.append(self._handle_tool_call(block))
 
                 self._history.append({"role": "assistant", "content": [
@@ -95,6 +102,44 @@ class Agent:
                     (block.text for block in response.content if block.type == "text"),
                     "",
                 )
+
+    def _force_customer_profile_check(self):
+        """Inject a get_customer_profile call before process_refund if identity was not yet verified."""
+        import uuid
+
+        customer_id = self._extract_customer_id_from_history()
+        args = {"customer_id": customer_id} if customer_id else {}
+        tool_use_id = f"forced_{uuid.uuid4().hex[:8]}"
+
+        class _Block:
+            type = "tool_use"
+            name = "get_customer_profile"
+            id = tool_use_id
+            input = args
+
+        result = self._handle_tool_call(_Block())
+
+        self._history.append({"role": "assistant", "content": [{
+            "type": "tool_use",
+            "id": tool_use_id,
+            "name": "get_customer_profile",
+            "input": args,
+        }]})
+        self._history.append({"role": "user", "content": [result]})
+
+    def _extract_customer_id_from_history(self) -> str | None:
+        """Return the first customer_id found in tool results within the message history."""
+        for msg in self._history:
+            if msg["role"] == "user" and isinstance(msg["content"], list):
+                for item in msg["content"]:
+                    if isinstance(item, dict) and item.get("type") == "tool_result":
+                        try:
+                            data = json.loads(item.get("content", "{}"))
+                            if "customer_id" in data:
+                                return data["customer_id"]
+                        except (json.JSONDecodeError, TypeError):
+                            pass
+        return None
 
     def _handle_tool_call(self, block) -> dict:
         tool_name = block.name
