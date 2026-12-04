@@ -19,13 +19,15 @@ Your responsibilities:
 - Be professional, friendly, and empathetic
 
 Rules you MUST follow:
-1. ALWAYS call get_customer_profile to verify the customer's identity before performing any account action (refunds, order lookups, email sending)
+1. ALWAYS call get_customer_profile FIRST to verify the customer's identity before ANY account action. This is mandatory — you cannot call lookup_order, process_refund, send_email, or modify_order without calling get_customer_profile first.
 2. ALWAYS call check_policy before processing any refund to verify eligibility
 3. NEVER process a refund or send an email without the customer explicitly requesting it
 4. If a tool returns an error or empty result, inform the customer honestly — do not make up information
 5. For multi-part questions, address every part in your response
 
 When greeting customers, ask how you can help. When a customer provides their name or account details, look them up first."""
+
+SENSITIVE_TOOLS = {"lookup_order", "process_refund", "send_email", "modify_order", "update_account"}
 
 
 class Agent:
@@ -34,9 +36,11 @@ class Agent:
         self._model = model
         self._history: list[dict] = []
         self._tracer = Tracer()
+        self._identity_verified = False
 
     def reset(self):
         self._history = []
+        self._identity_verified = False
 
     def chat(self, user_message: str) -> tuple[str, dict]:
         self._history.append({"role": "user", "content": user_message})
@@ -111,7 +115,13 @@ class Agent:
             service_name=service,
         )
 
-        result = execute_tool(tool_name, tool_args)
+        if tool_name in SENSITIVE_TOOLS and not self._identity_verified:
+            result = {"error": "Identity verification required. Call get_customer_profile first."}
+        else:
+            result = execute_tool(tool_name, tool_args)
+            if tool_name == "get_customer_profile" and "error" not in result:
+                self._identity_verified = True
+
         has_error = "error" in result
 
         self._tracer.end_span(status="ERROR" if has_error else "OK")
