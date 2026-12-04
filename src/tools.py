@@ -172,7 +172,10 @@ def _lookup_order(args: dict) -> dict:
 
 
 def _search_products(args: dict) -> dict:
-    query = args.get("query", "").lower()
+    query = args.get("query", "")
+    if not query or not query.strip():
+        return {"error": "Please provide a search query."}
+    query = query.lower()
     category = args.get("category")
     max_price = args.get("max_price")
 
